@@ -3,10 +3,10 @@ package com.kelly.varengine.services;
 import com.kelly.varengine.models.PortfolioPosition;
 import com.kelly.varengine.records.ConfidenceVaRReportItem;
 import com.kelly.varengine.records.MonteCarloSimulation;
+
 import org.ejml.simple.SimpleMatrix;
 import org.nd4j.linalg.api.ndarray.INDArray;
 import org.springframework.stereotype.Service;
-
 import java.util.*;
 import java.util.random.RandomGenerator.SplittableGenerator;
 
@@ -85,7 +85,7 @@ public class SimulationServices {
             simConfidenceVaRValues[level] = simVaRValues;
         });
 
-        return new MonteCarloSimulation(maxTrialCount, simConfidenceLevels, choleskyLMatrix, assetMeans,
+        return new MonteCarloSimulation(maxTrialCount, simConfidenceLevels, assetMeans,
                 assetStdDevs, medianOutcomeValue, trialPortfolioReturns, simConfidenceVaRValues);
     }
 

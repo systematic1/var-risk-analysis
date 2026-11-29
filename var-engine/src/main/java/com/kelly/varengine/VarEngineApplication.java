@@ -1,32 +1,25 @@
 package com.kelly.varengine;
 
 import com.kelly.varengine.enums.AssetClassEnum;
-import com.kelly.varengine.models.OHLCVBar;
 import com.kelly.varengine.models.PortfolioPosition;
 import com.kelly.varengine.records.*;
+import com.kelly.varengine.services.AnalysisService;
+
+import jakarta.annotation.PostConstruct;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.beans.factory.annotation.*;
-import com.kelly.varengine.services.*;
-
-import java.io.IOException;
-import java.net.URISyntaxException;
-import java.time.Instant;
-import java.time.LocalDate;
 import java.util.*;
 
 @SpringBootApplication
 public class VarEngineApplication {
 
-    private final MatrixServices matrixServices;
-    private final VarServices varServices;
-    private final DataLoaderService dataLoaderService;
-    private final SimulationServices simulationServices;
+    final private AnalysisService service;
+    private AnalysisSettings settings;
 
     public static void main(String[] args) {
         var context = SpringApplication.run(VarEngineApplication.class, args);
-        var appInstance = context.getBean(VarEngineApplication.class);
-        appInstance.RunTestPositions();
+        //var appInstance = context.getBean(VarEngineApplication.class);
     }
 
     @Value("${app.monteCarlo.trialCount}")
@@ -41,12 +34,16 @@ public class VarEngineApplication {
     @Value("${app.history.timeHorizonDays}")
     public int timeHorizonDays;
 
-    public VarEngineApplication(MatrixServices matrixServices, VarServices varServices,
-                                DataLoaderService dataLoaderService, SimulationServices simulationServices) {
-        this.matrixServices = matrixServices;
-        this.varServices = varServices;
-        this.dataLoaderService = dataLoaderService;
-        this.simulationServices = simulationServices;
+    public VarEngineApplication(AnalysisService service) {
+        this.service = service;
+    }
+
+    @PostConstruct()
+    public void PostInit() {
+        this.settings = new AnalysisSettings(monteCarloTrialCount, historyLookBackDays,
+                confidenceLevel, timeHorizonDays);
+        this.service.setSettings(this.settings);
+        //this.RunTestPositions();      // un/comment out this line to run/bypass auto test console app
     }
 
     public void RunTestPositions() {
@@ -62,7 +59,8 @@ public class VarEngineApplication {
             System.out.println("Getting history data and analyzing portfolio...");
             System.out.println();
 
-            var response = RunAnalysis(positions);
+            service.setSettings(settings);
+            var response = service.RunAnalysis(positions);
             double analysisTimeSec = (double)response.analysisTimeMs() / 1000.0;
 
             System.out.println("                                       Value-At-Risk Analysis Results");
@@ -132,70 +130,6 @@ public class VarEngineApplication {
             System.out.println();
             ex.printStackTrace();
         }
-    }
-
-    public AnalysisResponse RunAnalysis(List<PortfolioPosition> positions)
-        throws URISyntaxException, IOException, InterruptedException
-    {
-        int points = 0;
-        Map<PortfolioPosition, Map<LocalDate, OHLCVBar>> portfolioHistoryData = new LinkedHashMap<>();
-
-        // Loads historical backtest data via Massive
-        for (var positionItem : positions) {
-            LocalDate startDate = LocalDate.now().minusDays(historyLookBackDays);
-            Map<LocalDate, OHLCVBar> historicalQuotes =
-                dataLoaderService.getHistoricalQuotes(positionItem.getSymbol(), startDate, LocalDate.now());
-
-            portfolioHistoryData.put(positionItem, historicalQuotes);
-            points = Math.max(points, historicalQuotes.size());
-
-            // Fills in gaps
-            int correctedCount = dataLoaderService.interpolateMissingData(historicalQuotes, startDate);
-
-            dataLoaderService.waitDelayTime();
-        }
-
-        long startTime = Instant.now().toEpochMilli();
-
-        // Calculate the sum of the portfolio positions
-        var portfolioValue = positions.stream()
-                .mapToDouble(PortfolioPosition::getCurrentValue)
-                .sum();
-
-        // Computes the asset-weighted log returns as the daily price change percentage matrix
-        var logReturnsMatrix = matrixServices.calculateWeightedLogReturnsPercentageChange(portfolioHistoryData);
-
-        // Creates covariance matrix
-        var covariantMatrix = varServices.createCovariantMatrix(logReturnsMatrix);
-
-        // Compute the variance standard deviation (sigma)
-        var variance = varServices.calculateVarianceSigma(covariantMatrix, positions);
-        var zScore = varServices.calculateZScore(confidenceLevel);
-        var totalVaR = varServices.calculateVaRValue(variance, zScore);
-        var pctTotalVaR = totalVaR / portfolioValue;
-
-        double[] assetWeights = positions.stream().mapToDouble(PortfolioPosition::getWeight).toArray();
-
-        // ---- Value-at-Risk Summary Data
-        // Creates VaR amounts and percentages based on the confidence levels [computes Z-Score normal distributions]
-        var parametricVaRValues = varServices.calculateRiskDecomposition(covariantMatrix, positions, portfolioValue, zScore);
-
-        // ---- Monte Carlo Simulation setup
-        // Creates Cholesky Decomposition matrix and uses the L matrix value
-        var choleskyLMatrix = varServices.performCholeskyDecomposition(covariantMatrix);
-
-        var monteCarloSimData = simulationServices.performMonteCarloSimulation(positions, logReturnsMatrix, choleskyLMatrix,
-                monteCarloTrialCount, portfolioValue, variance, timeHorizonDays);
-
-        var parametricMethodData = new ParametricMethod(zScore, 0.0, covariantMatrix, parametricVaRValues);
-        var portfolioData = new PortfolioData(portfolioValue, variance, assetWeights, logReturnsMatrix);
-
-        long analysisTimeMs = Instant.now().toEpochMilli() - startTime;
-
-        return new AnalysisResponse(
-            totalVaR, pctTotalVaR, timeHorizonDays, confidenceLevel, historyLookBackDays, parametricMethodData,
-            portfolioData, monteCarloSimData, analysisTimeMs
-        );
 
         // Produces the following output:
         //  Downside loss limit

@@ -2,10 +2,10 @@ package com.kelly.varengine.services;
 
 import com.kelly.varengine.models.*;
 import com.kelly.varengine.providers.MassiveMarketDataSource;
+
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
-
 import java.io.IOException;
 import java.net.URISyntaxException;
 import java.time.DayOfWeek;
@@ -18,8 +18,8 @@ public class DataLoaderService {
 
     private final MassiveMarketDataSource dataSource;
 
-    public DataLoaderService(MassiveMarketDataSource _dataSource) {
-        dataSource = _dataSource;
+    public DataLoaderService(MassiveMarketDataSource dataSource) {
+        this.dataSource = dataSource;
     }
 
     public Map<LocalDate, OHLCVBar> getHistoricalQuotes(
