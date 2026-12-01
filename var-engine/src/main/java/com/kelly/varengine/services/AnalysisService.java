@@ -14,6 +14,7 @@ import java.net.URISyntaxException;
 import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -70,11 +71,11 @@ public class AnalysisService {
         long startTime = Instant.now().toEpochMilli();
 
         // Calculate the sum of the portfolio positions
-        var portfolioValue = positions.stream()
-                .mapToDouble(PortfolioPosition::getCurrentValue)
-                .sum();
+        double[] assetWeights = positions.stream().mapToDouble(PortfolioPosition::getWeight).toArray();
+        double[] assetValues = positions.stream().mapToDouble(PortfolioPosition::getCurrentValue).toArray();
+        var portfolioValue = Arrays.stream(assetValues).sum();
 
-        // Computes the asset-weighted log returns as the daily price change percentage matrix
+        // Computes the weighted log returns as the daily price change percentage matrix
         var logReturnsMatrix = matrixServices.calculateWeightedLogReturnsPercentageChange(portfolioHistoryData);
 
         // Creates covariance matrix
@@ -86,8 +87,6 @@ public class AnalysisService {
         var totalVaR = varServices.calculateVaRValue(variance, zScore);
         var pctTotalVaR = totalVaR / portfolioValue;
 
-        double[] assetWeights = positions.stream().mapToDouble(PortfolioPosition::getWeight).toArray();
-
         // ---- Value-at-Risk Summary Data
         // Creates VaR amounts and percentages based on the confidence levels [computes Z-Score normal distributions]
         var parametricVaRValues = varServices.calculateRiskDecomposition(covariantMatrix, positions, portfolioValue, zScore);
@@ -96,8 +95,13 @@ public class AnalysisService {
         // Creates Cholesky Decomposition matrix and uses the L matrix value
         var choleskyLMatrix = varServices.performCholeskyDecomposition(covariantMatrix);
 
-        var monteCarloSimData = simulationServices.performMonteCarloSimulation(positions, logReturnsMatrix, choleskyLMatrix,
+        var monteCarloSimData = simulationServices.performMonteCarloSimulation(assetWeights, logReturnsMatrix, choleskyLMatrix,
                 settings.monteCarloTrialCount(), portfolioValue, variance, settings.timeHorizonDays());
+
+        // ---- Historical Simulation setup
+        var portfolioHistoricalData = matrixServices.transformHistoryPricesToMatrix(portfolioHistoryData);
+        var historicalData = simulationServices.generateHistoricalBacktestSimulation(portfolioHistoricalData,
+                assetValues, settings.historyLookBackDays(), settings.confidenceLevel());
 
         var parametricMethodData = new ParametricMethod(zScore, 0.0, parametricVaRValues);
         var portfolioData = new PortfolioData(portfolioValue, variance, assetWeights);
@@ -106,8 +110,8 @@ public class AnalysisService {
 
         return new AnalysisResponse(
                 true, totalVaR, pctTotalVaR, settings.timeHorizonDays(), settings.confidenceLevel(),
-                settings.historyLookBackDays(), parametricMethodData, portfolioData,
-                monteCarloSimData, analysisTimeMs, ""
+                settings.historyLookBackDays(), parametricMethodData, portfolioData, monteCarloSimData,
+                historicalData, analysisTimeMs, ""
         );
 
     }

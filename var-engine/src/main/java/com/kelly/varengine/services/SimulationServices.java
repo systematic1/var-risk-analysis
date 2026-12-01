@@ -1,12 +1,16 @@
 package com.kelly.varengine.services;
 
+import com.kelly.varengine.models.OHLCVBar;
 import com.kelly.varengine.models.PortfolioPosition;
 import com.kelly.varengine.records.ConfidenceVaRReportItem;
+import com.kelly.varengine.records.HistoricalBacktestSimulation;
 import com.kelly.varengine.records.MonteCarloSimulation;
 
 import org.ejml.simple.SimpleMatrix;
 import org.nd4j.linalg.api.ndarray.INDArray;
 import org.springframework.stereotype.Service;
+
+import java.time.LocalDate;
 import java.util.*;
 import java.util.random.RandomGenerator.SplittableGenerator;
 
@@ -17,18 +21,16 @@ public class SimulationServices {
     public SimulationServices(VarServices varServices) { this.varServices = varServices; }
 
     public MonteCarloSimulation performMonteCarloSimulation(
-            List<PortfolioPosition> positions, INDArray weightedPctChangeReturns,
+            double[] assetWeights, INDArray weightedPctChangeReturns,
             SimpleMatrix choleskyLMatrix, int maxTrialCount, double portfolioValue,
             double variance, int timeHorizonDays) {
 
         // Calculate the mean values of each asset's historical value
-        double[] assetWeights = new double[positions.size()];
-        double[] assetMeans = new double[positions.size()];
-        double[] assetStdDevs = new double[positions.size()];
+        double[] assetMeans = new double[assetWeights.length];
+        double[] assetStdDevs = new double[assetWeights.length];
 
-        for (int index = 0; index < positions.size(); index++) {
+        for (int index = 0; index < assetWeights.length; index++) {
             var positionReturns = weightedPctChangeReturns.getColumn(index);
-            assetWeights[index] = positions.get(index).getWeight();
             assetMeans[index] = positionReturns.meanNumber().doubleValue();
             assetStdDevs[index] = positionReturns.stdNumber().doubleValue();
         }
@@ -90,9 +92,8 @@ public class SimulationServices {
     }
 
     public double performSimulationTrial(SimpleMatrix choleskyL, double[] assetWeights, double[] assetMeans,
-                                                  double[] assetStdDevs, int timeHorizonDays) {
+                                         double[] assetStdDevs, int timeHorizonDays) {
         int numAssets = assetWeights.length;
-        //Random rand = new Random();
         SplittableGenerator rand = SplittableGenerator.of("L64X128MixRandom");
 
         // Generate independent standard normal vector Z (N x 1)
@@ -115,7 +116,7 @@ public class SimulationServices {
         return portfolioReturn[0];
     }
 
-    /*********** Historical VaR calculation (from Gemini) *************/
+    /* ********** Historical VaR calculation (from Gemini) ************ */
 
     /**
      * Step 1.3 - 1.5: Calculates Historical Simulation VaR from a lookback window of asset returns.
@@ -126,7 +127,7 @@ public class SimulationServices {
      * @param horizonDays       Holding period in days (1 for 1-day VaR)
      * @return Positive dollar VaR threshold
      */
-    public static double calculateHistoricalVaR(
+    public double calculateHistoricalVaR(
             double[][] historicalReturns,
             double[] positionValues,
             double confidenceLevel,
@@ -162,24 +163,25 @@ public class SimulationServices {
     /**
      * Step 2.1 - 2.4: Runs a rolling historical VaR backtest over an out-of-sample period.
      *
-     * @param allReturns      Full chronological return matrix [totalDays][assets]
-     * @param positionValues  Portfolio dollar exposures [assets]
-     * @param lookbackWindow  Number of trailing days used to estimate VaR (e.g., 250)
-     * @param confidenceLevel e.g., 0.95 or 0.99
+     * @param logReturnsMatrix  Full chronological return matrix [totalDays][assets]
+     * @param positionValues    Portfolio dollar exposures [assets]
+     * @param lookbackWindow    Number of trailing days used to estimate VaR (e.g., 250)
+     * @param confidenceLevel   e.g., 0.95 or 0.99
      */
-    public static void runBacktest(
-            double[][] allReturns,
+    public HistoricalBacktestSimulation generateHistoricalBacktestSimulation(
+            INDArray logReturnsMatrix,
             double[] positionValues,
             int lookbackWindow,
             double confidenceLevel) {
 
-        int totalDays = allReturns.length;
+        int totalDays = logReturnsMatrix.rows();
         if (totalDays <= lookbackWindow)
             throw new IllegalArgumentException("Total days must exceed lookback window.");
 
         int testDays = totalDays - lookbackWindow;
-        int exceptions = 0;
+        int exceptionCount = 0;
         int consecutiveBreaches = 0;
+        int maxConsecutiveBreaches = 0;
         int maxCluster = 0;
 
         // Step 2.1: Roll the estimation window forward across the test period
@@ -197,25 +199,32 @@ public class SimulationServices {
             boolean isBreach = realizedLoss > forecastedVaR;
 
             if (isBreach) {
-                exceptions++;
+                exceptionCount++;
                 consecutiveBreaches++;
                 maxCluster = Math.max(maxCluster, consecutiveBreaches);
+                maxConsecutiveBreaches = Math.max(maxConsecutiveBreaches, maxCluster);
             }
             else
                 consecutiveBreaches = 0;
         }
 
         // Step 2.4: Evaluate exception frequency and clustering
-        double observedRate = (double) exceptions / testDays;
+        double observedRate = (double)exceptionCount / (double)testDays;
         double expectedRate = 1.0 - confidenceLevel;
 
+        /*
         System.out.printf("Test Days: %d%n", testDays);
         System.out.printf("Exceptions (Breaches): %d%n", exceptions);
         System.out.printf("Observed Breach Rate: %.2f%% (Expected: %.2f%%)%n",
                 observedRate * 100, expectedRate * 100);
         System.out.printf("Max Consecutive Breaches (Clustering): %d%n", maxCluster);
+        */
+
+        return new HistoricalBacktestSimulation(testDays, exceptionCount, observedRate * 100,
+                expectedRate * 100, maxCluster, maxConsecutiveBreaches);
     }
 
+    /*
     public static void ___main(String[] args) {
         // Example usage with synthetic return data (300 days, 2 assets)
         int totalDays = 300;
@@ -233,5 +242,5 @@ public class SimulationServices {
 
         runBacktest(returns, positionValues, lookbackWindow, 0.95);
     }
-
+    */
 }

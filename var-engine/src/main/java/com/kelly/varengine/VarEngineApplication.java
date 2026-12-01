@@ -122,6 +122,17 @@ public class VarEngineApplication {
             }
 
             System.out.println();
+            System.out.println("Historical Backtest Simulation Value-at-Risk Results:");
+            System.out.println();
+            System.out.println("TEST DAYS   EXCEPTIONS   OBSERVED RATE   EXPECTED RATE    MAX CLUSTER    MAX CONSEC BREACH");
+            System.out.println("----------------------------------------------------------------------------------------------------------------");
+            System.out.printf("%8d   %10d   %13.1f   %13.1f    %11d    %8d",
+                    response.historicalSimulation().testDays(), response.historicalSimulation().exceptionCount(),
+                    response.historicalSimulation().observedRate(), response.historicalSimulation().expectedRate(),
+                    response.historicalSimulation().maxCluster(), response.historicalSimulation().maxConsecutiveBreaches());
+            System.out.println();
+
+            System.out.println();
             System.out.println("===========================================================================================================");
         }
         catch (Exception ex) {
