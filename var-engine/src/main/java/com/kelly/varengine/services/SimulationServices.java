@@ -114,4 +114,124 @@ public class SimulationServices {
 
         return portfolioReturn[0];
     }
+
+    /*********** Historical VaR calculation (from Gemini) *************/
+
+    /**
+     * Step 1.3 - 1.5: Calculates Historical Simulation VaR from a lookback window of asset returns.
+     *
+     * @param historicalReturns 2D array [days][assets] of historical daily returns (e.g., 0.01 for +1%)
+     * @param positionValues    1D array [assets] of current dollar exposure per asset
+     * @param confidenceLevel   e.g., 0.95 for 95% VaR or 0.99 for 99% VaR
+     * @param horizonDays       Holding period in days (1 for 1-day VaR)
+     * @return Positive dollar VaR threshold
+     */
+    public static double calculateHistoricalVaR(
+            double[][] historicalReturns,
+            double[] positionValues,
+            double confidenceLevel,
+            int horizonDays) {
+
+        int numDays = historicalReturns.length;
+        int numAssets = positionValues.length;
+        double[] simulatedPnL = new double[numDays];
+
+        // Step 1.3: Simulate hypothetical P&L for each historical day
+        for (int d = 0; d < numDays; d++) {
+            double dailyPnL = 0.0;
+            for (int a = 0; a < numAssets; a++)
+                dailyPnL += historicalReturns[d][a] * positionValues[a];
+            simulatedPnL[d] = dailyPnL;
+        }
+
+        // Step 1.4: Sort P&L from worst loss (most negative) to highest gain
+        Arrays.sort(simulatedPnL);
+
+        // Find the tail percentile index corresponding to (1 - confidenceLevel)
+        double alpha = 1.0 - confidenceLevel;
+        int index = (int) Math.floor(alpha * numDays);
+        index = Math.clamp(index, 0, numDays - 1); // Math.max(0, Math.min(index, numDays - 1));
+
+        // VaR is conventionally expressed as a positive loss number
+        double oneDayVaR = -simulatedPnL[index];
+
+        // Step 1.5: Scale horizon using the square-root-of-time rule
+        return oneDayVaR * Math.sqrt(horizonDays);
+    }
+
+    /**
+     * Step 2.1 - 2.4: Runs a rolling historical VaR backtest over an out-of-sample period.
+     *
+     * @param allReturns      Full chronological return matrix [totalDays][assets]
+     * @param positionValues  Portfolio dollar exposures [assets]
+     * @param lookbackWindow  Number of trailing days used to estimate VaR (e.g., 250)
+     * @param confidenceLevel e.g., 0.95 or 0.99
+     */
+    public static void runBacktest(
+            double[][] allReturns,
+            double[] positionValues,
+            int lookbackWindow,
+            double confidenceLevel) {
+
+        int totalDays = allReturns.length;
+        if (totalDays <= lookbackWindow)
+            throw new IllegalArgumentException("Total days must exceed lookback window.");
+
+        int testDays = totalDays - lookbackWindow;
+        int exceptions = 0;
+        int consecutiveBreaches = 0;
+        int maxCluster = 0;
+
+        // Step 2.1: Roll the estimation window forward across the test period
+        for (int t = lookbackWindow; t < totalDays; t++) {
+            double[][] windowReturns = Arrays.copyOfRange(allReturns, t - lookbackWindow, t);
+            double forecastedVaR = calculateHistoricalVaR(windowReturns, positionValues, confidenceLevel, 1);
+
+            // Step 2.2: Calculate actual realized P&L on day t
+            double realizedPnL = 0.0;
+            for (int a = 0; a < positionValues.length; a++)
+                realizedPnL += allReturns[t][a] * positionValues[a];
+
+            // Step 2.3: Check if actual loss exceeds forecasted VaR
+            double realizedLoss = -realizedPnL;
+            boolean isBreach = realizedLoss > forecastedVaR;
+
+            if (isBreach) {
+                exceptions++;
+                consecutiveBreaches++;
+                maxCluster = Math.max(maxCluster, consecutiveBreaches);
+            }
+            else
+                consecutiveBreaches = 0;
+        }
+
+        // Step 2.4: Evaluate exception frequency and clustering
+        double observedRate = (double) exceptions / testDays;
+        double expectedRate = 1.0 - confidenceLevel;
+
+        System.out.printf("Test Days: %d%n", testDays);
+        System.out.printf("Exceptions (Breaches): %d%n", exceptions);
+        System.out.printf("Observed Breach Rate: %.2f%% (Expected: %.2f%%)%n",
+                observedRate * 100, expectedRate * 100);
+        System.out.printf("Max Consecutive Breaches (Clustering): %d%n", maxCluster);
+    }
+
+    public static void ___main(String[] args) {
+        // Example usage with synthetic return data (300 days, 2 assets)
+        int totalDays = 300;
+        int lookbackWindow = 250;
+        double[] positionValues = {600_000.0, 400_000.0}; // $1M portfolio
+        double[][] returns = new double[totalDays][2];
+
+        // It creates random return-data here:
+        // * Instead of this, use the percentage-change return data already calculated
+        java.util.Random rng = new java.util.Random(42);
+        for (int d = 0; d < totalDays; d++) {
+            returns[d][0] = rng.nextGaussian() * 0.012; // ~1.2% daily vol
+            returns[d][1] = rng.nextGaussian() * 0.008; // ~0.8% daily vol
+        }
+
+        runBacktest(returns, positionValues, lookbackWindow, 0.95);
+    }
+
 }
