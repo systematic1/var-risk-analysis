@@ -3,6 +3,7 @@ package com.kelly.varengine.services;
 import com.kelly.varengine.models.OHLCVBar;
 import com.kelly.varengine.models.PortfolioPosition;
 
+import org.apache.logging.log4j.util.PropertySource;
 import org.nd4j.common.io.Assert;
 import org.nd4j.linalg.api.ndarray.INDArray;
 import org.nd4j.linalg.factory.Nd4j;
@@ -13,27 +14,39 @@ import java.util.*;
 @Service
 public class MatrixServices {
 
-    public INDArray calculateWeightedLogReturnsPercentageChange(Map<PortfolioPosition, Map<LocalDate, OHLCVBar>> portfolioHistoricalData) {
-        var allDates = new ArrayList<LocalDate>(1_024);
-        int[] x = {0};
+    public INDArray calculateWeightedLogReturnsPercentageChange(
+            Map<PortfolioPosition, Map<LocalDate, OHLCVBar>> portfolioHistoricalData,
+            int lookBackDays) {
+
+        int[] posIndex = {0};
         int[] pctChgIndex = {0};
         int[] lastPriceIndex = {0};
-        double[] assetWeights = new double[portfolioHistoricalData.size()];
-        double[] lastPrices = new double[portfolioHistoricalData.size()];
-        Object[] positionData = new Object[portfolioHistoricalData.size()];
+        var allDates = new ArrayList<LocalDate>(lookBackDays);
         int numPositions = portfolioHistoricalData.size();
+        double[] assetWeights = new double[numPositions];
+        double[] lastPrices = new double[numPositions];
+        Object[] positionData = new Object[numPositions];
 
         // Get all possible dates across all asset history data into a single set
         portfolioHistoricalData.forEach((position, barData) -> {
-            barData.keySet().forEach(date -> {
-                if (!allDates.contains(date))
-                    allDates.add(date);
-            });
-            assetWeights[x[0]] = position.getWeight();
-            positionData[x[0]] = barData;
-            lastPrices[x[0]] = 0.0;
-            x[0]++;
+            if (allDates.size() < lookBackDays) {
+                LocalDate[] datesDesc = barData.keySet().toArray(LocalDate[]::new);
+                Arrays.sort(datesDesc, Comparator.reverseOrder());
+                Arrays.stream(datesDesc).forEach(date -> {
+                    if (!allDates.contains(date) && allDates.size() < lookBackDays)
+                        allDates.add(date);
+                });
+            }
+
+            assetWeights[posIndex[0]] = position.getWeight();
+            positionData[posIndex[0]] = barData;
+            lastPrices[posIndex[0]] = 0.0;
+            posIndex[0]++;
         });
+
+        Assert.isTrue(allDates.size() >= lookBackDays,
+                "There are not enough dates available (" + allDates.size() +
+                        ") for the lookback window days (" + lookBackDays + ")");
 
         Collections.sort(allDates);
         INDArray pctChangeReturnsMatrix = Nd4j.zeros(allDates.size() - 1, numPositions);

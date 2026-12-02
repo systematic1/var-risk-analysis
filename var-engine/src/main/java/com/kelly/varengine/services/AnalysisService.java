@@ -76,7 +76,8 @@ public class AnalysisService {
         var portfolioValue = Arrays.stream(assetValues).sum();
 
         // Computes the weighted log returns as the daily price change percentage matrix
-        var logReturnsMatrix = matrixServices.calculateWeightedLogReturnsPercentageChange(portfolioHistoryData);
+        var logReturnsMatrix = matrixServices.calculateWeightedLogReturnsPercentageChange(portfolioHistoryData,
+                settings.rollingWindowDays());
 
         // Creates covariance matrix
         var covariantMatrix = varServices.createCovariantMatrix(logReturnsMatrix);
@@ -101,7 +102,7 @@ public class AnalysisService {
         // ---- Historical Simulation setup
         var portfolioHistoricalData = matrixServices.transformHistoryPricesToMatrix(portfolioHistoryData);
         var historicalData = simulationServices.generateHistoricalBacktestSimulation(portfolioHistoricalData,
-                assetValues, settings.lookBackTradeDays(), settings.confidenceLevel());
+                assetValues, settings.rollingWindowDays(), settings.confidenceLevel());
 
         var parametricMethodData = new ParametricMethod(zScore, 0.0, parametricVaRValues);
         var portfolioData = new PortfolioData(portfolioValue, variance, assetWeights);
