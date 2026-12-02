@@ -28,7 +28,7 @@ public class AnalysisController {
             System.out.println(ex.getMessage());
 
             return new AnalysisResponse(false, 0, 0, 0, 0, 0,
-                    null, null, null, 0, ex.getMessage());
+                    null, null, null, null, 0, ex.getMessage());
         }
     }
 
@@ -48,7 +48,7 @@ public class AnalysisController {
             System.out.println(ex.getMessage());
 
             return new AnalysisResponse(false, 0, 0, 0, 0, 0,
-                    null, null, null, 0, ex.getMessage());
+                    null, null, null, null, 0, ex.getMessage());
         }
     }
 }

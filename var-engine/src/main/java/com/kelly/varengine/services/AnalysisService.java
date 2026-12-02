@@ -101,7 +101,7 @@ public class AnalysisService {
         // ---- Historical Simulation setup
         var portfolioHistoricalData = matrixServices.transformHistoryPricesToMatrix(portfolioHistoryData);
         var historicalData = simulationServices.generateHistoricalBacktestSimulation(portfolioHistoricalData,
-                assetValues, settings.historyLookBackDays(), settings.confidenceLevel());
+                assetValues, settings.lookBackTradeDays(), settings.confidenceLevel());
 
         var parametricMethodData = new ParametricMethod(zScore, 0.0, parametricVaRValues);
         var portfolioData = new PortfolioData(portfolioValue, variance, assetWeights);

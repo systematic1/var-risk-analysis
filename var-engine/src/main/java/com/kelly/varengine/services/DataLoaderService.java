@@ -59,7 +59,7 @@ public class DataLoaderService {
 
         quoteData.forEach((date, bars) -> {
             // if a weekday was skipped in the data
-            if (lastDate[0] != date.minusDays(-1L) && lastDate[0] != LocalDate.MIN) {
+            if (!lastDate[0].isEqual(date.minusDays(1L)) && !lastDate[0].isEqual(LocalDate.MIN)) {
                 if (isWeekday(date)) {
                     var paddedBar = new OHLCVBar(lastPrice[0], lastPrice[0], lastPrice[0], lastPrice[0], lastPrice[0], 0);
                     addedDates.put(date, paddedBar);

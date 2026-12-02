@@ -40,4 +40,13 @@ public class PortfolioPosition {
 
     public double getWeight() { return weight; }
     public void setWeight(double value) { weight = value; }
+
+    public boolean equals(PortfolioPosition other) {
+        return this.assetId == other.assetId
+                && this.symbol.equals(other.symbol)
+                && this.assetClass.equals(other.assetClass)
+                && this.currentValue == other.currentValue
+                && this.quantity == other.quantity
+                && this.weight == other.weight;
+    }
 }

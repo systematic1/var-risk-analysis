@@ -176,13 +176,14 @@ public class SimulationServices {
 
         int totalDays = logReturnsMatrix.rows();
         if (totalDays <= lookbackWindow)
-            throw new IllegalArgumentException("Total days must exceed lookback window.");
+            throw new IllegalArgumentException("Total days (" + totalDays + ") must exceed lookback window (" + lookbackWindow + ")");
 
         int testDays = totalDays - lookbackWindow;
         int exceptionCount = 0;
         int consecutiveBreaches = 0;
         int maxConsecutiveBreaches = 0;
         int maxCluster = 0;
+        double[][] allReturns = logReturnsMatrix.toDoubleMatrix();
 
         // Step 2.1: Roll the estimation window forward across the test period
         for (int t = lookbackWindow; t < totalDays; t++) {

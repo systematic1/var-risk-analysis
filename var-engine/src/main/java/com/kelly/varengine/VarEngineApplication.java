@@ -28,6 +28,9 @@ public class VarEngineApplication {
     @Value("${app.history.lookBackDays}")
     public int historyLookBackDays;
 
+    @Value("${app.history.lookBackTradeDays}")
+    public int lookBackTradeDays;
+
     @Value("${app.parametric.confidenceLevel}")
     public double confidenceLevel;
 
@@ -41,9 +44,9 @@ public class VarEngineApplication {
     @PostConstruct()
     public void PostInit() {
         this.settings = new AnalysisSettings(monteCarloTrialCount, historyLookBackDays,
-                confidenceLevel, timeHorizonDays);
+                lookBackTradeDays, confidenceLevel, timeHorizonDays);
         this.service.setSettings(this.settings);
-        //this.RunTestPositions();      // un/comment out this line to run/bypass auto test console app
+        this.RunTestPositions();      // un/comment out this line to run/bypass auto test console app
     }
 
     public void RunTestPositions() {
