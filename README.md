@@ -11,9 +11,9 @@ The response contains summary data plus the Monte Carlo trial matrix data.
 
 ## Java REST Service
 
-# GET /api/analysis
+### GET /api/analysis
 This endpoint will run a preset demo portfolio and return the return the results as JSON
 
-# POST /api/analysis
+### POST /api/analysis
 This endpoint will accept a JSON payload containing symbols, values, weights and quantities of a securities portfolio.
 
